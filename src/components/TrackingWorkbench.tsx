@@ -1,0 +1,899 @@
+"use client";
+
+import Link from "next/link";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  COURIER_BY_ID,
+  COURIER_REGIONS,
+  COURIERS,
+  buildOfficialTrackingUrl,
+  detectCouriers,
+  normalizeTrackingNumber,
+  type Courier,
+  type CourierRegion,
+} from "@/lib/couriers";
+
+interface RecentLookup {
+  courierId: string;
+  code: string;
+  savedAt: number;
+}
+
+interface TrackingWorkbenchProps {
+  initialCourierId?: string;
+  showDirectory?: boolean;
+}
+
+const RECENT_STORAGE_KEY = "trackdirect_recent_v1";
+const RECENT_CHANGE_EVENT = "trackdirect-recent-change";
+const MAX_RECENT = 6;
+const TRACKING_CODE_REGEX = /^[A-Z0-9]{5,40}$/;
+const EMPTY_RECENT: RecentLookup[] = [];
+
+let cachedRecentRaw: string | null | undefined;
+let cachedRecentParsed: RecentLookup[] = EMPTY_RECENT;
+
+function getRecentSnapshot(): RecentLookup[] {
+  if (typeof window === "undefined") return EMPTY_RECENT;
+  try {
+    const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+    if (raw === cachedRecentRaw) return cachedRecentParsed;
+    cachedRecentRaw = raw;
+    if (!raw) {
+      cachedRecentParsed = EMPTY_RECENT;
+      return cachedRecentParsed;
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      cachedRecentParsed = EMPTY_RECENT;
+      return cachedRecentParsed;
+    }
+    cachedRecentParsed = parsed.filter(
+      (item): item is RecentLookup =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as RecentLookup).courierId === "string" &&
+        typeof (item as RecentLookup).code === "string" &&
+        COURIER_BY_ID.has((item as RecentLookup).courierId)
+    );
+    return cachedRecentParsed;
+  } catch {
+    return EMPTY_RECENT;
+  }
+}
+
+function getRecentServerSnapshot(): RecentLookup[] {
+  return EMPTY_RECENT;
+}
+
+function subscribeRecent(callback: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === RECENT_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  window.addEventListener(RECENT_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener(RECENT_CHANGE_EVENT, callback);
+  };
+}
+
+function writeRecentLookups(next: RecentLookup[]): void {
+  try {
+    if (next.length === 0) {
+      localStorage.removeItem(RECENT_STORAGE_KEY);
+    } else {
+      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+    }
+    window.dispatchEvent(new Event(RECENT_CHANGE_EVENT));
+  } catch {
+    // Ignore storage errors in private browsing / quota limits.
+  }
+}
+
+export function TrackingWorkbench({
+  initialCourierId = "",
+  showDirectory = true,
+}: TrackingWorkbenchProps) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const trackingInputRef = useRef<HTMLInputElement>(null);
+  const courierSelectRef = useRef<HTMLSelectElement>(null);
+  const announcerRef = useRef<HTMLDivElement>(null);
+  const announceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const headingId = useId();
+  const trackingId = useId();
+  const trackingHintId = useId();
+  const trackingErrorId = useId();
+  const courierIdField = useId();
+  const courierHintId = useId();
+  const courierErrorId = useId();
+  const searchId = useId();
+
+  const [trackingValue, setTrackingValue] = useState("");
+  const [selectedCourierId, setSelectedCourierId] = useState(initialCourierId);
+  const [manualOverride, setManualOverride] = useState(Boolean(initialCourierId));
+  const [trackingError, setTrackingError] = useState(
+    "Tracking numbers must be 5 to 40 letters or digits."
+  );
+  const [feedback, setFeedback] = useState<{
+    message: string;
+    fallbackUrl?: string;
+    fallbackName?: string;
+  } | null>(null);
+  const recentLookups = useSyncExternalStore(
+    subscribeRecent,
+    getRecentSnapshot,
+    getRecentServerSnapshot
+  );
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const deferredSearch = useDeferredValue(searchQuery);
+  const [selectedRegion, setSelectedRegion] = useState<"all" | CourierRegion>("all");
+
+  const cleanedTracking = normalizeTrackingNumber(trackingValue);
+  const matches = detectCouriers(cleanedTracking);
+
+  const syncControlAria = useCallback(
+    (el: HTMLInputElement | HTMLSelectElement | null, announce = false) => {
+      if (!el) return;
+      const supportsUserInvalid =
+        typeof CSS !== "undefined" && CSS.supports("selector(:user-invalid)");
+      const invalid = supportsUserInvalid
+        ? el.matches(":user-invalid")
+        : el.classList.contains("user-invalid-fallback");
+
+      const errorId = el.dataset.error;
+      const existingDescribedBy = (el.getAttribute("aria-describedby") || "")
+        .split(/\s+/)
+        .filter((id) => id && id !== errorId);
+
+      if (invalid) {
+        el.setAttribute("aria-invalid", "true");
+        if (errorId) existingDescribedBy.push(errorId);
+        if (existingDescribedBy.length) {
+          el.setAttribute("aria-describedby", existingDescribedBy.join(" "));
+        }
+        if (announce && errorId && announcerRef.current) {
+          const errorEl = document.getElementById(errorId);
+          if (errorEl) {
+            if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
+            announcerRef.current.textContent = "";
+            const msg = errorEl.textContent?.trim() || "";
+            announceTimerRef.current = setTimeout(() => {
+              if (announcerRef.current) announcerRef.current.textContent = msg;
+            }, 450);
+          }
+        }
+      } else {
+        el.setAttribute("aria-invalid", "false");
+        if (existingDescribedBy.length) {
+          el.setAttribute("aria-describedby", existingDescribedBy.join(" "));
+        } else {
+          el.removeAttribute("aria-describedby");
+        }
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    syncControlAria(trackingInputRef.current);
+    syncControlAria(courierSelectRef.current);
+    return () => {
+      if (announceTimerRef.current) clearTimeout(announceTimerRef.current);
+    };
+  }, [syncControlAria]);
+
+  const persistRecent = useCallback((courierId: string, code: string) => {
+    if (!code) return;
+    const prev = getRecentSnapshot();
+    const next = [
+      { courierId, code, savedAt: Date.now() },
+      ...prev.filter((item) => !(item.courierId === courierId && item.code === code)),
+    ].slice(0, MAX_RECENT);
+    writeRecentLookups(next);
+  }, []);
+
+  const launchCourier = useCallback(
+    async (courier: Courier, rawCode: string) => {
+      const cleaned = normalizeTrackingNumber(rawCode);
+      const targetUrl = buildOfficialTrackingUrl(courier, cleaned);
+
+      if (cleaned && !courier.supportsDeepLink) {
+        let copied = false;
+        if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+          try {
+            await navigator.clipboard.writeText(cleaned);
+            copied = true;
+          } catch {
+            copied = false;
+          }
+        }
+        setFeedback({
+          message: copied
+            ? `Opened ${courier.name} (${courier.officialDomain}) and copied ${cleaned} to your clipboard so you can paste it into their tracking box.`
+            : `Opened ${courier.name} (${courier.officialDomain}). Paste or enter ${cleaned} on their official portal.`,
+        });
+      } else if (cleaned) {
+        setFeedback({
+          message: `Opening ${courier.name} (${courier.officialDomain}) for ${cleaned}...`,
+        });
+      } else {
+        setFeedback({
+          message: `Opening ${courier.name} official tracking portal (${courier.officialDomain})...`,
+        });
+      }
+
+      if (cleaned) {
+        persistRecent(courier.id, cleaned);
+      }
+
+      const opened = window.open(targetUrl, "_blank", "noopener,noreferrer");
+      if (!opened) {
+        setFeedback({
+          message: `Popup blocked by your browser. Open ${courier.name} directly:`,
+          fallbackUrl: targetUrl,
+          fallbackName: courier.officialDomain,
+        });
+      }
+    },
+    [persistRecent]
+  );
+
+  const handleTrackingChange = (value: string) => {
+    setTrackingValue(value);
+    setFeedback(null);
+
+    if (trackingInputRef.current) {
+      trackingInputRef.current.setCustomValidity("");
+      syncControlAria(trackingInputRef.current);
+    }
+
+    if (!manualOverride) {
+      const nextCleaned = normalizeTrackingNumber(value);
+      const nextMatches = detectCouriers(nextCleaned);
+      if (
+        nextMatches.length > 0 &&
+        (nextMatches[0].confidence === "high" || nextMatches.length === 1)
+      ) {
+        setSelectedCourierId(nextMatches[0].courier.id);
+        if (courierSelectRef.current) {
+          courierSelectRef.current.setCustomValidity("");
+          syncControlAria(courierSelectRef.current);
+        }
+      } else if (!nextCleaned) {
+        setSelectedCourierId(initialCourierId);
+      }
+    }
+  };
+
+  const handleCourierChange = (value: string) => {
+    setSelectedCourierId(value);
+    setManualOverride(Boolean(value));
+    setFeedback(null);
+    if (courierSelectRef.current) {
+      courierSelectRef.current.setCustomValidity("");
+      syncControlAria(courierSelectRef.current, true);
+    }
+  };
+
+  const handleClearForm = () => {
+    setTrackingValue("");
+    setSelectedCourierId(initialCourierId);
+    setManualOverride(Boolean(initialCourierId));
+    setFeedback(null);
+    if (trackingInputRef.current) {
+      trackingInputRef.current.setCustomValidity("");
+      trackingInputRef.current.classList.remove(
+        "user-invalid-fallback",
+        "user-valid-fallback"
+      );
+      syncControlAria(trackingInputRef.current);
+    }
+    if (courierSelectRef.current) {
+      courierSelectRef.current.setCustomValidity("");
+      courierSelectRef.current.classList.remove(
+        "user-invalid-fallback",
+        "user-valid-fallback"
+      );
+      syncControlAria(courierSelectRef.current);
+    }
+    trackingInputRef.current?.focus();
+  };
+
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const trackingEl = trackingInputRef.current;
+    const courierEl = courierSelectRef.current;
+    if (!trackingEl || !courierEl) return;
+
+    if (trackingValue.trim() && !TRACKING_CODE_REGEX.test(cleanedTracking)) {
+      const msg = "Tracking numbers must be 5 to 40 letters or digits.";
+      setTrackingError(msg);
+      trackingEl.setCustomValidity(msg);
+    } else {
+      trackingEl.setCustomValidity("");
+    }
+
+    if (!selectedCourierId) {
+      courierEl.setCustomValidity("Please select a shipping company.");
+    } else {
+      courierEl.setCustomValidity("");
+    }
+
+    const supportsUserInvalid =
+      typeof CSS !== "undefined" && CSS.supports("selector(:user-invalid)");
+
+    if (!event.currentTarget.checkValidity()) {
+      if (!supportsUserInvalid) {
+        [trackingEl, courierEl].forEach((el) => {
+          el.classList.toggle("user-invalid-fallback", !el.validity.valid);
+          el.classList.toggle("user-valid-fallback", el.validity.valid);
+        });
+      }
+      syncControlAria(trackingEl);
+      syncControlAria(courierEl);
+      const firstInvalid = event.currentTarget.querySelector<HTMLElement>(":invalid");
+      firstInvalid?.focus();
+      return;
+    }
+
+    const courier = COURIER_BY_ID.get(selectedCourierId);
+    if (courier) {
+      void launchCourier(courier, cleanedTracking);
+    }
+  };
+
+  const normalizedSearch = deferredSearch.trim().toLowerCase();
+  const filteredCouriers = COURIERS.filter((courier) => {
+    if (selectedRegion !== "all" && courier.region !== selectedRegion) return false;
+    if (!normalizedSearch) return true;
+    const searchable = [
+      courier.name,
+      courier.officialDomain,
+      courier.region,
+      courier.shortCode,
+      ...courier.countries,
+    ]
+      .join(" ")
+      .toLowerCase();
+    return searchable.includes(normalizedSearch);
+  });
+
+  return (
+    <>
+      <div
+        ref={announcerRef}
+        aria-live="polite"
+        className="visually-hidden"
+      />
+
+      <form
+        ref={formRef}
+        onSubmit={handleSubmit}
+        aria-labelledby={headingId}
+        noValidate
+        className="mt-4 grid gap-5 rounded-2xl border border-t-4 p-5 sm:p-7"
+        style={{
+          backgroundColor: "var(--bg-surface)",
+          borderColor: "var(--border-subtle)",
+          borderTopColor: "var(--brand-accent)",
+          boxShadow: "var(--shadow-card)",
+        }}
+      >
+        <h2 id={headingId} className="visually-hidden">
+          Track a shipment
+        </h2>
+
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={trackingId} className="text-sm font-semibold">
+              Tracking number
+            </label>
+            <span
+              id={trackingHintId}
+              className="text-xs leading-relaxed"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Optional if you just want to open the official portal. Spaces and hyphens are cleaned automatically.
+            </span>
+            <input
+              ref={trackingInputRef}
+              id={trackingId}
+              name="trackingNumber"
+              type="text"
+              value={trackingValue}
+              onChange={(e) => handleTrackingChange(e.target.value)}
+              onBlur={() => syncControlAria(trackingInputRef.current, true)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                }
+              }}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="characters"
+              spellCheck={false}
+              enterKeyHint="go"
+              aria-describedby={trackingHintId}
+              data-error={trackingErrorId}
+              placeholder="e.g. 1Z999AA10123456784 or EM123456789IN"
+              className="control-input w-full rounded-lg px-3.5 py-2.5"
+            />
+            <div id={trackingErrorId} className="error-msg">
+              <span role="img" aria-label="Error">
+                !
+              </span>{" "}
+              {trackingError}
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={courierIdField} className="text-sm font-semibold">
+              Shipping company
+            </label>
+            <span
+              id={courierHintId}
+              className="text-xs leading-relaxed"
+              style={{ color: "var(--text-muted)" }}
+            >
+              Auto-selected when your tracking format matches a carrier.
+            </span>
+            <select
+              ref={courierSelectRef}
+              id={courierIdField}
+              name="courierId"
+              required
+              value={selectedCourierId}
+              onChange={(e) => handleCourierChange(e.target.value)}
+              onBlur={() => syncControlAria(courierSelectRef.current, true)}
+              aria-describedby={courierHintId}
+              data-error={courierErrorId}
+              className="control-input w-full rounded-lg px-3.5 py-2.5"
+            >
+              <option value="">Select a courier...</option>
+              {COURIER_REGIONS.map((region) => (
+                <optgroup key={region} label={region}>
+                  {COURIERS.filter((c) => c.region === region).map((courier) => (
+                    <option key={courier.id} value={courier.id}>
+                      {courier.name} ({courier.officialDomain})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            <div id={courierErrorId} className="error-msg">
+              <span role="img" aria-label="Error">
+                !
+              </span>{" "}
+              Please select a shipping company.
+            </div>
+          </div>
+        </div>
+
+        {matches.length > 0 ? (
+          <div
+            className="flex flex-wrap items-center gap-2.5 rounded-lg border px-4 py-3"
+            style={{
+              backgroundColor: "var(--brand-tint)",
+              borderColor: "color-mix(in srgb, var(--brand-accent) 28%, transparent)",
+            }}
+          >
+            <span
+              className="text-xs font-semibold"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Detected match:
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {matches.map((match) => {
+                const isSelected = selectedCourierId === match.courier.id;
+                return (
+                  <button
+                    key={match.courier.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setManualOverride(true);
+                      setSelectedCourierId(match.courier.id);
+                      if (courierSelectRef.current) {
+                        courierSelectRef.current.setCustomValidity("");
+                        syncControlAria(courierSelectRef.current);
+                      }
+                    }}
+                    className="min-h-9 cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors"
+                    style={{
+                      borderColor: "var(--brand-accent)",
+                      backgroundColor: isSelected
+                        ? "var(--brand-accent)"
+                        : "var(--bg-surface)",
+                      color: isSelected
+                        ? "var(--brand-accent-text)"
+                        : "var(--brand-accent)",
+                    }}
+                  >
+                    {match.courier.name} ({match.note})
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="submit"
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-base font-semibold transition-opacity hover:opacity-95"
+            style={{
+              backgroundColor: "var(--brand-accent)",
+              color: "var(--brand-accent-text)",
+            }}
+          >
+            Go to Official Tracking Site
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 20 20"
+              width="18"
+              height="18"
+              fill="none"
+            >
+              <path
+                d="M5 15L15 5M15 5H8M15 5V12"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClearForm}
+            className="inline-flex min-h-12 cursor-pointer items-center justify-center rounded-lg border px-5 py-2.5 text-base font-semibold"
+            style={{
+              backgroundColor: "var(--bg-subtle)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+          >
+            Clear
+          </button>
+        </div>
+
+        {feedback ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border px-4 py-3 text-sm"
+            style={{
+              backgroundColor: "var(--status-info-bg)",
+              borderColor: "color-mix(in srgb, var(--status-info) 30%, transparent)",
+              color: "var(--text-primary)",
+            }}
+          >
+            <span>{feedback.message}</span>
+            {feedback.fallbackUrl ? (
+              <>
+                {" "}
+                <a
+                  href={feedback.fallbackUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline"
+                  style={{ color: "var(--brand-accent)" }}
+                >
+                  Open {feedback.fallbackName}
+                </a>
+              </>
+            ) : null}
+          </div>
+        ) : null}
+      </form>
+
+      {recentLookups.length > 0 ? (
+        <section id="recent-section" className="mt-10">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-xl font-bold tracking-tight">
+                Recent tracking lookups
+              </h2>
+              <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+                Saved locally in your browser only.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => writeRecentLookups([])}
+              className="min-h-10 cursor-pointer rounded-lg border px-3.5 text-sm font-semibold"
+              style={{
+                borderColor: "var(--border-subtle)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              Clear history
+            </button>
+          </div>
+
+          <ul className="flex flex-wrap gap-3">
+            {recentLookups.map((item) => {
+              const courier = COURIER_BY_ID.get(item.courierId);
+              if (!courier) return null;
+              return (
+                <li
+                  key={`${item.courierId}-${item.code}`}
+                  className="inline-flex items-center gap-3 rounded-xl border px-3.5 py-2"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div className="flex flex-col">
+                    <span
+                      className="text-xs font-semibold"
+                      style={{ color: "var(--text-secondary)" }}
+                    >
+                      {courier.name}
+                    </span>
+                    <span className="font-mono text-sm tabular-nums">
+                      {item.code}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Track ${item.code} on ${courier.name}`}
+                    onClick={() => {
+                      setTrackingValue(item.code);
+                      setSelectedCourierId(courier.id);
+                      setManualOverride(true);
+                      void launchCourier(courier, item.code);
+                    }}
+                    className="min-h-9 cursor-pointer rounded-lg border px-3 text-xs font-semibold"
+                    style={{
+                      backgroundColor: "var(--bg-subtle)",
+                      borderColor: "var(--border-subtle)",
+                    }}
+                  >
+                    Track
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {showDirectory ? (
+        <section id="directory-section" className="mt-12">
+          <div className="mb-5">
+            <h2 className="text-2xl font-bold tracking-tight">
+              Official Courier Directory
+            </h2>
+            <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
+              {filteredCouriers.length === COURIERS.length
+                ? `Showing all ${COURIERS.length} verified official carrier portals`
+                : `Showing ${filteredCouriers.length} of ${COURIERS.length} carriers`}
+            </p>
+          </div>
+
+          <search
+            aria-label="Filter couriers"
+            className="mb-6 grid gap-4 rounded-xl border p-4 sm:p-5"
+            style={{
+              backgroundColor: "var(--bg-surface)",
+              borderColor: "var(--border-subtle)",
+            }}
+          >
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor={searchId}
+                className="text-sm font-semibold"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Search couriers
+              </label>
+              <input
+                id={searchId}
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                enterKeyHint="search"
+                placeholder="Search by name, country, or domain (e.g. DHL, India Post, UK)..."
+                className="control-input w-full rounded-lg px-3.5 py-2.5"
+              />
+            </div>
+
+            <fieldset>
+              <legend
+                className="mb-2 text-sm font-semibold"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                Filter by region
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {(["all", ...COURIER_REGIONS] as const).map((region) => {
+                  const checked = selectedRegion === region;
+                  return (
+                    <label key={region} className="relative inline-flex cursor-pointer">
+                      <input
+                        type="radio"
+                        name="region"
+                        value={region}
+                        checked={checked}
+                        onChange={() => setSelectedRegion(region)}
+                        className="peer absolute h-px w-px opacity-0"
+                      />
+                      <span
+                        className="inline-flex min-h-10 items-center rounded-full border px-3.5 text-sm font-semibold peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2"
+                        style={{
+                          backgroundColor: checked
+                            ? "var(--brand-accent)"
+                            : "var(--bg-subtle)",
+                          borderColor: checked
+                            ? "var(--brand-accent)"
+                            : "var(--border-subtle)",
+                          color: checked
+                            ? "var(--brand-accent-text)"
+                            : "var(--text-secondary)",
+                        }}
+                      >
+                        {region === "all" ? "All" : region}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          </search>
+
+          {filteredCouriers.length > 0 ? (
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filteredCouriers.map((courier) => (
+                <li
+                  key={courier.id}
+                  className="flex flex-col justify-between gap-4 rounded-xl border p-4 transition-colors"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                  }}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-xs font-extrabold text-white"
+                        style={{ backgroundColor: courier.accentColor }}
+                      >
+                        {courier.shortCode}
+                      </span>
+                      <div>
+                        <h3 className="text-base font-bold leading-snug">
+                          <Link
+                            href={`/couriers/${courier.id}`}
+                            className="hover:underline"
+                          >
+                            {courier.name}
+                          </Link>
+                        </h3>
+                        <p
+                          className="text-xs break-words"
+                          style={{ color: "var(--text-muted)" }}
+                        >
+                          {courier.officialDomain}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--bg-subtle)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      {courier.region}
+                    </span>
+                  </div>
+
+                  <div className="grid gap-1 text-xs">
+                    <p
+                      className="font-mono"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      Format: {courier.sampleFormat}
+                    </p>
+                    <p
+                      className="font-semibold"
+                      style={{
+                        color: courier.supportsDeepLink
+                          ? "var(--status-success)"
+                          : "var(--text-muted)",
+                      }}
+                    >
+                      {courier.supportsDeepLink
+                        ? "Direct tracking link supported"
+                        : "Official portal + clipboard copy"}
+                    </p>
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setManualOverride(true);
+                        setSelectedCourierId(courier.id);
+                        if (courierSelectRef.current) {
+                          courierSelectRef.current.setCustomValidity("");
+                          syncControlAria(courierSelectRef.current);
+                        }
+                        if (cleanedTracking) {
+                          void launchCourier(courier, cleanedTracking);
+                        } else {
+                          trackingInputRef.current?.focus();
+                          trackingInputRef.current?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "center",
+                          });
+                        }
+                      }}
+                      className="min-h-10 flex-1 cursor-pointer rounded-lg border px-3 text-xs font-semibold"
+                      style={{
+                        backgroundColor: "var(--brand-tint)",
+                        borderColor:
+                          "color-mix(in srgb, var(--brand-accent) 30%, transparent)",
+                        color: "var(--brand-accent)",
+                      }}
+                    >
+                      Track {courier.name}
+                    </button>
+
+                    <a
+                      href={courier.portalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-lg border px-3 text-center text-xs font-semibold no-underline"
+                      style={{
+                        backgroundColor: "var(--bg-subtle)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-primary)",
+                      }}
+                    >
+                      Open site
+                    </a>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p
+              className="rounded-xl border border-dashed p-8 text-center text-sm"
+              style={{
+                borderColor: "var(--border-strong)",
+                color: "var(--text-secondary)",
+              }}
+            >
+              No couriers matched your search. Try another carrier name or reset the region filter.
+            </p>
+          )}
+        </section>
+      ) : null}
+    </>
+  );
+}
