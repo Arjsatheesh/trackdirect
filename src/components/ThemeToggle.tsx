@@ -2,19 +2,10 @@
 
 import { useEffect, useState } from "react";
 
-function getSystemScheme(): "light" | "dark" {
-  if (typeof window === "undefined") return "light";
-  return window.matchMedia("(prefers-color-scheme: dark)").matches
-    ? "dark"
-    : "light";
-}
-
 function getRenderedScheme(): "light" | "dark" {
   if (typeof document === "undefined") return "light";
   const meta = document.querySelector('meta[name="color-scheme"]');
-  const content = meta?.getAttribute("content");
-  if (content === "light" || content === "dark") return content;
-  return getSystemScheme();
+  return meta?.getAttribute("content") === "dark" ? "dark" : "light";
 }
 
 export function ThemeToggle() {
@@ -24,47 +15,31 @@ export function ThemeToggle() {
     const sync = () => setIsDark(getRenderedScheme() === "dark");
     sync();
 
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    mediaQuery.addEventListener("change", sync);
-
     const onStorage = (event: StorageEvent) => {
       if (event.key !== "color-scheme") return;
       const meta = document.querySelector('meta[name="color-scheme"]');
       if (meta) {
-        meta.setAttribute(
-          "content",
-          event.newValue === "light" || event.newValue === "dark"
-            ? event.newValue
-            : "light dark"
-        );
+        meta.setAttribute("content", event.newValue === "dark" ? "dark" : "light");
       }
       sync();
     };
     window.addEventListener("storage", onStorage);
-
-    return () => {
-      mediaQuery.removeEventListener("change", sync);
-      window.removeEventListener("storage", onStorage);
-    };
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   const handleToggle = () => {
     const meta = document.querySelector('meta[name="color-scheme"]');
     const target = getRenderedScheme() === "dark" ? "light" : "dark";
-    const system = getSystemScheme();
-
     try {
-      if (target === system) {
+      if (target === "light") {
         localStorage.removeItem("color-scheme");
-        meta?.setAttribute("content", "light dark");
       } else {
-        localStorage.setItem("color-scheme", target);
-        meta?.setAttribute("content", target);
+        localStorage.setItem("color-scheme", "dark");
       }
     } catch {
-      meta?.setAttribute("content", target === system ? "light dark" : target);
+      // Ignore storage errors in restricted contexts.
     }
-
+    meta?.setAttribute("content", target);
     setIsDark(target === "dark");
   };
 
@@ -73,11 +48,11 @@ export function ThemeToggle() {
       type="button"
       onClick={handleToggle}
       aria-pressed={isDark}
-      className="inline-flex min-h-10 min-w-[74px] cursor-pointer items-center justify-center rounded-full border px-3.5 text-sm font-bold shadow-xs transition-colors"
+      className="inline-flex min-h-9 cursor-pointer items-center justify-center rounded-full border px-3.5 text-xs font-semibold transition-colors"
       style={{
-        borderColor: "#ffffff",
-        backgroundColor: "#ffffff",
-        color: "#b91c1c",
+        borderColor: "var(--border-subtle)",
+        backgroundColor: "var(--bg-subtle)",
+        color: "var(--text-primary)",
       }}
     >
       <span className="theme-option-dark" aria-hidden="true">
@@ -87,7 +62,7 @@ export function ThemeToggle() {
         Light
       </span>
       <span className="visually-hidden">
-        {isDark ? "Switch to light color theme" : "Switch to dark color theme"}
+        {isDark ? "Switch to light theme" : "Switch to dark theme"}
       </span>
     </button>
   );

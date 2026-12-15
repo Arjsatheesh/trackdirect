@@ -36,46 +36,59 @@ export default async function CourierDetailPage({
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <nav aria-label="Breadcrumb" className="mb-6 text-sm">
-        <Link href="/" className="font-semibold hover:underline">
-          ← All couriers
-        </Link>
-      </nav>
-
-      <section className="grid gap-3">
-        <div className="flex flex-wrap items-center gap-3.5">
-          <span
-            aria-hidden="true"
-            className="grid h-12 w-12 place-items-center rounded-xl text-sm font-extrabold text-white"
-            style={{ backgroundColor: courier.accentColor }}
+    <div className="py-10 sm:py-14">
+      <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
+        <nav aria-label="Breadcrumb" className="mb-6 text-xs font-semibold">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 no-underline"
+            style={{
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
           >
-            {courier.shortCode}
-          </span>
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {courier.name} Official Tracking
-            </h1>
-            <p className="text-sm" style={{ color: "var(--text-muted)" }}>
-              Verified domain:{" "}
-              <strong style={{ color: "var(--text-primary)" }}>
-                {courier.officialDomain}
-              </strong>{" "}
-              · {courier.region} ({courier.countries.join(", ")})
-            </p>
+            ← All couriers
+          </Link>
+        </nav>
+
+        <section className="grid gap-3">
+          <div className="flex flex-wrap items-center gap-4">
+            <span
+              aria-hidden="true"
+              className="grid h-12 w-12 place-items-center rounded-2xl text-sm font-black text-white"
+              style={{ backgroundColor: courier.accentColor }}
+            >
+              {courier.shortCode}
+            </span>
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl">
+                {courier.name} Official Tracking
+              </h1>
+              <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
+                Verified domain:{" "}
+                <strong style={{ color: "var(--text-primary)" }}>
+                  {courier.officialDomain}
+                </strong>{" "}
+                · {courier.region} ({courier.countries.join(", ")})
+              </p>
+            </div>
           </div>
-        </div>
 
-        <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-          Typical tracking format:{" "}
-          <code className="font-mono">{courier.sampleFormat}</code> ·{" "}
-          {courier.supportsDeepLink
-            ? "Supports direct tracking deep-link."
-            : "Opens official portal and copies your tracking number to the clipboard."}
-        </p>
-      </section>
+          <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            Typical tracking format:{" "}
+            <code className="font-mono">{courier.sampleFormat}</code> ·{" "}
+            {courier.supportsDeepLink
+              ? "Supports direct tracking deep-link."
+              : "Opens official portal and copies your tracking number to the clipboard."}
+          </p>
+        </section>
+      </div>
 
-      <TrackingWorkbench initialCourierId={courier.id} showDirectory={false} />
+      <TrackingWorkbench
+        initialCourierId={courier.id}
+        showDirectory={false}
+        showShowcase={false}
+      />
     </div>
   );
 }
