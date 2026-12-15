@@ -168,3 +168,145 @@ body {
 :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-option-light {
   display: inline;
 }
+
+/* Editorial text hover effects */
+.hero-highlight-word {
+  position: relative;
+  display: inline-block;
+  z-index: 0;
+  padding-inline: 0.14em;
+  margin-inline: -0.14em;
+  border-radius: 0.18em;
+  transition: color 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hero-highlight-word::before {
+  content: "";
+  position: absolute;
+  inset: 0.04em -0.02em;
+  z-index: -1;
+  border-radius: 0.18em;
+  background-color: var(--lime);
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.hero-highlight-word:hover {
+  color: #0a0a0a;
+}
+
+.hero-highlight-word:hover::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-highlight-word::before {
+    opacity: 1;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hero-highlight-word:hover::before {
+    transform: scaleX(1);
+  }
+}
+
+.hover-roll-trigger {
+  --roll-duration: 0.28s;
+}
+
+.hover-roll-mask {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  overflow: hidden;
+  block-size: 1.25em;
+  line-height: 1.25em;
+  vertical-align: middle;
+}
+
+.hover-roll-text {
+  display: block;
+}
+
+.hover-roll-clone {
+  display: block;
+}
+
+.hover-arrow {
+  display: inline-block;
+  transition: opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hover-roll-text,
+  .hover-roll-clone {
+    transition: transform var(--roll-duration) cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hover-roll-trigger:is(:hover, :focus-visible) .hover-roll-text,
+  .hover-roll-trigger:is(:hover, :focus-visible) .hover-roll-clone {
+    transform: translateY(-100%);
+  }
+
+  .hover-arrow {
+    transition: transform var(--roll-duration) cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .hover-roll-trigger:is(:hover, :focus-visible) .hover-arrow {
+    transform: translate(2px, -2px);
+  }
+}
+
+.link-sweep {
+  position: relative;
+  display: inline-block;
+}
+
+.link-sweep::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: -2px;
+  block-size: 2px;
+  background-color: var(--lime);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.link-sweep:is(:hover, :focus-visible)::after,
+.courier-card:hover .link-sweep::after {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .link-sweep::after {
+    opacity: 1;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .link-sweep:is(:hover, :focus-visible)::after,
+  .courier-card:hover .link-sweep::after {
+    transform: scaleX(1);
+  }
+
+  .faq-question-text {
+    display: inline-block;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
+  }
+
+  .faq-trigger:is(:hover, :focus-visible) .faq-question-text {
+    transform: translateX(4px);
+    color: var(--lime);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-trigger:is(:hover, :focus-visible) .faq-question-text {
+    color: var(--lime);
+  }
+}
+

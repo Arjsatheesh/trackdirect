@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { KineticText } from "@/components/KineticText";
 import {
   useCallback,
   useDeferredValue,
@@ -673,14 +674,16 @@ export function TrackingWorkbench({
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="submit"
-              className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition-opacity hover:opacity-90"
+              className="hover-roll-trigger inline-flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-full px-6 py-2.5 text-sm font-bold transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--brand-accent)",
                 color: "var(--brand-accent-text)",
               }}
             >
-              <span>Go to Official Tracking Site</span>
-              <span aria-hidden="true">↗</span>
+              <KineticText>Go to Official Tracking Site</KineticText>
+              <span aria-hidden="true" className="hover-arrow">
+                ↗
+              </span>
             </button>
 
             <button
@@ -889,7 +892,7 @@ export function TrackingWorkbench({
                 {filteredCouriers.map((courier) => (
                   <li
                     key={courier.id}
-                    className="flex flex-col justify-between gap-5 rounded-3xl border border-zinc-200/90 bg-white p-5 text-neutral-950 transition-transform hover:-translate-y-0.5"
+                    className="courier-card flex flex-col justify-between gap-5 rounded-3xl border border-zinc-200/90 bg-white p-5 text-neutral-950 transition-transform hover:-translate-y-0.5"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-3">
@@ -904,7 +907,7 @@ export function TrackingWorkbench({
                           <h3 className="text-base font-extrabold tracking-tight leading-snug text-neutral-950">
                             <Link
                               href={`/couriers/${courier.id}`}
-                              className="text-neutral-950 no-underline hover:underline"
+                              className="link-sweep text-neutral-950 no-underline"
                             >
                               {courier.name}
                             </Link>
@@ -951,18 +954,24 @@ export function TrackingWorkbench({
                             });
                           }
                         }}
-                        className="min-h-10 flex-1 cursor-pointer rounded-full bg-neutral-950 px-3.5 text-xs font-bold text-white transition-opacity hover:opacity-90"
+                        className="hover-roll-trigger min-h-10 flex-1 cursor-pointer rounded-full bg-neutral-950 px-3.5 text-xs font-bold text-white transition-opacity hover:opacity-90"
                       >
-                        Track {courier.shortCode} ↗
+                        <KineticText>Track {courier.shortCode}</KineticText>{" "}
+                        <span aria-hidden="true" className="hover-arrow">
+                          ↗
+                        </span>
                       </button>
 
                       <a
                         href={courier.portalUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex min-h-10 flex-1 items-center justify-center rounded-full border border-zinc-300 bg-white px-3.5 text-center text-xs font-bold text-neutral-950 no-underline transition-colors hover:border-neutral-950"
+                        className="hover-roll-trigger inline-flex min-h-10 flex-1 items-center justify-center gap-1 rounded-full border border-zinc-300 bg-white px-3.5 text-center text-xs font-bold text-neutral-950 no-underline transition-colors hover:border-neutral-950"
                       >
-                        Open site ↗
+                        <KineticText>Open site</KineticText>
+                        <span aria-hidden="true" className="hover-arrow">
+                          ↗
+                        </span>
                       </a>
                     </div>
                   </li>
@@ -1010,9 +1019,9 @@ export function TrackingWorkbench({
                           aria-expanded={isOpen}
                           aria-controls={panelId}
                           onClick={() => setOpenFaqIndex(isOpen ? null : index)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left"
+                          className="faq-trigger flex w-full cursor-pointer items-center justify-between gap-4 px-5 py-4 text-left"
                         >
-                          <span>{item.q}</span>
+                          <span className="faq-question-text">{item.q}</span>
                           <span
                             aria-hidden="true"
                             className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-black"

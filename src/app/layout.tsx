@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { KineticText } from "@/components/KineticText";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import "./globals.css";
 
@@ -44,13 +45,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
             <Link
               href="/"
-              className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-black tracking-tight text-neutral-950 no-underline transition-transform hover:scale-[1.02]"
+              className="hover-roll-trigger inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-black tracking-tight text-neutral-950 no-underline transition-transform hover:scale-[1.02]"
               style={{ backgroundColor: "var(--lime)" }}
             >
-              <span>trackdirect</span>
+              <KineticText>trackdirect</KineticText>
               <span
                 aria-hidden="true"
-                className="grid h-4 w-4 place-items-center rounded-full bg-neutral-950 text-[10px] font-bold text-[#d2ff26]"
+                className="hover-arrow grid h-4 w-4 place-items-center rounded-full bg-neutral-950 text-[10px] font-bold text-[#d2ff26]"
               >
                 ↗
               </span>
@@ -60,31 +61,31 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <div className="hidden items-center gap-5 sm:flex">
                 <Link
                   href="/#tracker-panel"
-                  className="text-xs font-medium no-underline hover:underline"
+                  className="hover-roll-trigger text-xs font-medium no-underline"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Tracker
+                  <KineticText>Tracker</KineticText>
                 </Link>
                 <Link
                   href="/#directory-section"
-                  className="text-xs font-medium no-underline hover:underline"
+                  className="hover-roll-trigger text-xs font-medium no-underline"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  Couriers
+                  <KineticText>Couriers</KineticText>
                 </Link>
                 <Link
                   href="/#how-it-works"
-                  className="text-xs font-medium no-underline hover:underline"
+                  className="hover-roll-trigger text-xs font-medium no-underline"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  How it works
+                  <KineticText>How it works</KineticText>
                 </Link>
                 <Link
                   href="/#faq-section"
-                  className="text-xs font-medium no-underline hover:underline"
+                  className="hover-roll-trigger text-xs font-medium no-underline"
                   style={{ color: "var(--text-secondary)" }}
                 >
-                  FAQ
+                  <KineticText>FAQ</KineticText>
                 </Link>
               </div>
 
@@ -92,14 +93,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
 
               <Link
                 href="/#tracker-panel"
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold no-underline transition-opacity hover:opacity-90"
+                className="hover-roll-trigger inline-flex min-h-9 items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold no-underline transition-opacity hover:opacity-90"
                 style={{
                   backgroundColor: "var(--brand-accent)",
                   color: "var(--brand-accent-text)",
                 }}
               >
-                <span>Track now</span>
-                <span aria-hidden="true">↗</span>
+                <KineticText>Track now</KineticText>
+                <span aria-hidden="true" className="hover-arrow">
+                  ↗
+                </span>
               </Link>
             </nav>
           </div>

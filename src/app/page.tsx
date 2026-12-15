@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { KineticText } from "@/components/KineticText";
 import { TrackingWorkbench } from "@/components/TrackingWorkbench";
 
 export default function HomePage() {
@@ -9,7 +10,7 @@ export default function HomePage() {
           <h1 className="text-4xl font-extrabold tracking-[-0.04em] leading-[1.02] sm:text-6xl lg:text-[4.25rem]">
             Every parcel.
             <br />
-            Straight to official.
+            <span className="hero-highlight-word">Straight to official.</span>
           </h1>
           <p
             className="mt-5 max-w-md text-sm leading-relaxed sm:text-base"
@@ -21,25 +22,29 @@ export default function HomePage() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <Link
               href="#tracker-panel"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold no-underline transition-opacity hover:opacity-90"
+              className="hover-roll-trigger inline-flex min-h-11 items-center gap-2 rounded-full px-5 py-2.5 text-sm font-bold no-underline transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: "var(--brand-accent)",
                 color: "var(--brand-accent-text)",
               }}
             >
-              <span>Start tracking</span>
-              <span aria-hidden="true">↗</span>
+              <KineticText>Start tracking</KineticText>
+              <span aria-hidden="true" className="hover-arrow">
+                ↗
+              </span>
             </Link>
             <Link
               href="#directory-section"
-              className="inline-flex min-h-11 items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-bold no-underline transition-colors"
+              className="hover-roll-trigger inline-flex min-h-11 items-center gap-2 rounded-full border px-5 py-2.5 text-sm font-bold no-underline transition-colors"
               style={{
                 borderColor: "var(--border-control)",
                 color: "var(--text-primary)",
               }}
             >
-              <span>Browse 28 couriers</span>
-              <span aria-hidden="true">↗</span>
+              <KineticText>Browse 28 couriers</KineticText>
+              <span aria-hidden="true" className="hover-arrow">
+                ↗
+              </span>
             </Link>
           </div>
         </div>
